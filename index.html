@@ -3,24 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ObraClara — Acompanhamento de obras</title>
+<meta name="theme-color" content="#ffffff">
+<title>ObraClara</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<a class="pular" href="#app" onclick="event.preventDefault(); (document.getElementById('titulo') || document.getElementById('app')).focus()">Pular para o conteúdo</a>
 <header class="topbar">
-  <a class="brand" href="#/"><span class="logo">▲</span> ObraClara</a>
-  <div id="session"></div>
+  <button class="btn sec sm btn-menu" data-act="menu" aria-controls="menu" aria-expanded="false" hidden>☰ Menu</button>
+  <a class="brand" href="#/"><span class="logo" aria-hidden="true">▲</span> <span class="brand-txt">ObraClara</span></a>
+  <div class="topo-dir" id="session"></div>
 </header>
-<main id="app"></main>
+<main id="app" tabindex="-1"></main>
+<dialog id="dlg"></dialog>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="data.js"></script>
 <script src="ia.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
-<script src="cliente.js"></script>
-<script src="orcamentos.js"></script>
+<script src="modulos.js"></script>
+<script src="forms.js"></script>
 <script src="anexos.js"></script>
 <script src="rotas.js"></script>
 </body>

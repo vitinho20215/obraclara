@@ -1,12 +1,12 @@
-# ObraClara — como ligar o login e o banco de dados (Supabase)
+# ObraClara — como ligar o login, o banco de dados (Supabase) e a IA
+
+O ObraClara é o **fiscal da obra do dono**: só quem está construindo ou reformando usa o site.
+Não há acesso para construtor nem empreiteiro — eles aparecem apenas como "contratados", cadastrados pelo dono.
 
 Enquanto o `config.js` estiver com os valores de exemplo, o site roda em **modo demonstração**:
-tudo fica salvo só no navegador, com duas contas de teste (botões na tela de login).
+tudo fica salvo só no navegador, com uma conta de teste (botão na tela de login) e a leitura de PDF pela IA é **simulada**.
 
-Seguindo os passos abaixo (uns 10 minutos), o site passa a ter **login real** e **banco de dados online**,
-e o cliente acompanha a obra de qualquer computador ou celular — com atualização em tempo real.
-
-## 1. Criar o projeto no Supabase (grátis)
+## 1. Criar o projeto no Supabase
 
 1. Acesse <https://supabase.com> e crie uma conta.
 2. Clique em **New project**, dê um nome (ex.: `obraclara`), crie uma senha forte para o banco
@@ -19,25 +19,24 @@ e o cliente acompanha a obra de qualquer computador ou celular — com atualiza�
 2. Copie todo o conteúdo do arquivo [`supabase/schema.sql`](supabase/schema.sql), cole e clique em **Run**.
 3. Deve aparecer "Success". (Pode rodar de novo no futuro sem problemas.)
 
-> Sempre que o site ganhar funções novas (ex.: orçamentos e dados bancários), rode o `schema.sql`
-> atualizado de novo — ele só cria o que estiver faltando e não apaga nenhum dado.
+> ⚠️ **Se você já tinha rodado a versão antiga** (construtor + cliente), o script novo **apaga as tabelas
+> antigas e os dados de teste** delas, porque a estrutura mudou. As contas de login continuam valendo.
+> Fotos e PDFs antigos ficam no Storage sem uso; se quiser, apague a pasta em **Storage → obra-arquivos**.
 
-Isso cria as tabelas (obras, etapas, ambientes, gastos, pagamentos, diário, histórico e perfis) e as regras:
+Regras de acesso:
 
 | Quem | Pode ver | Pode alterar |
 |---|---|---|
-| Construtor | só as obras que ele criou | tudo nas suas obras |
-| Cliente | só as obras em que se vinculou com o código | nada (somente leitura) |
+| Dono da obra (conta logada) | só as obras que ele cadastrou | tudo nas suas obras |
+| Qualquer outra conta | nada | nada |
 | Visitante sem login | nada | nada |
 
-Orçamentos e dados bancários: só o próprio construtor vê e altera. O cliente vê apenas os dados de
-pagamento (PIX e conta) do construtor da obra em que está vinculado.
+Fotos, notas, boletos, documentos e PDFs ficam num armazenamento privado: só o dono da obra abre.
 
 ## 3. Ligar o site ao projeto
 
 1. No Supabase, abra o seu projeto e clique no botão **Connect** no topo da página.
-   (Outro caminho: ícone de **engrenagem ⚙ "Project Settings"**, no fim da barra lateral esquerda → **API Keys**;
-   a URL fica em **Data API**.)
+   (Outro caminho: **Project Settings ⚙** → **API Keys**; a URL fica em **Data API**.)
 2. Copie a **Project URL** (`https://xxxx.supabase.co`) e a chave **publishable** (`sb_publishable_...`)
    ou, em projetos antigos, a **anon public** (começa com `eyJ...`). Nunca use a **secret** / **service_role**.
 3. Abra o arquivo `config.js` e troque os valores de exemplo:
@@ -45,69 +44,38 @@ pagamento (PIX e conta) do construtor da obra em que está vinculado.
 ```js
 window.OBRACLARA_CONFIG = {
   supabaseUrl: 'https://abcdefgh.supabase.co',
-  supabaseAnonKey: 'eyJhbGciOi...',
+  supabaseAnonKey: 'sb_publishable_...',
 };
 ```
 
-> ⚠️ Nunca coloque no site a chave **service_role** / **secret**. A chave pública pode ficar no site
-> porque quem protege os dados são as regras do passo 2.
+> ⚠️ Nunca coloque no site a chave **service_role** / **secret** nem a chave da IA. A chave pública pode ficar
+> no site porque quem protege os dados são as regras do passo 2.
 
 ## 4. Ajustar os e-mails de login
 
 Em **Authentication → URL Configuration**:
 
-- **Site URL**: o endereço onde o site vai ficar (ex.: `https://obraclara.netlify.app`).
+- **Site URL**: o endereço onde o site está (ex.: o endereço do GitHub Pages).
   Para testar no computador, use `http://localhost:5173`.
 - **Redirect URLs**: adicione os mesmos endereços.
 
-Esses endereços são usados nos links de **confirmação de cadastro** e de **recuperação de senha**.
-
 Em **Authentication → Sign In / Providers → Email** você pode, durante os testes, desligar
-**Confirm email** para entrar sem precisar confirmar o e-mail. Ligue de novo antes de usar com clientes reais.
+**Confirm email**. Ligue de novo antes de usar com clientes reais.
 
-> O envio de e-mails do plano grátis é limitado (poucos por hora). Para uso real, configure um
-> SMTP próprio em **Authentication → Emails → SMTP Settings** (ex.: Resend, Brevo, Amazon SES).
+> O envio de e-mails do plano grátis é limitado. Para uso real, configure um SMTP próprio em
+> **Authentication → Emails → SMTP Settings** (ex.: Resend).
 
-## 5. Como funciona o acesso
+## 5. Ligar a IA (Assistente e leitura de PDFs)
 
-1. O **construtor** cria a conta escolhendo "Sou construtor" e cadastra a obra.
-2. Na aba **Configurações** da obra aparece o **código de acesso** (ex.: `CASA-7K2M9Q`). Ele envia esse código ao cliente.
-3. O **cliente** cria a conta escolhendo "Sou cliente" e informa o código (no cadastro ou depois).
-4. Pronto: o cliente vê a obra e recebe as atualizações em tempo real. Cada código só pode ser usado por um cliente;
-   o construtor pode remover o acesso na aba Configurações, se precisar.
+O **Assistente de construção** (Módulo 09) e a leitura de PDFs (projeto e cotações) usam o **Claude**
+(Anthropic), pela função do servidor `supabase/functions/ia`.
+A chave da IA fica **só no servidor do Supabase** — nunca no site.
 
-Dica: no painel do construtor, o botão **"Criar obra de exemplo"** cria uma obra completa para testar.
+**5.1 Crie a chave da API**: em <https://console.anthropic.com> → **API Keys** → **Create Key**.
+Coloque créditos em **Billing** (a API é cobrada por uso, separada do plano Claude Pro).
+Custo aproximado: de R$ 0,30 a R$ 1,50 por PDF lido, conforme o número de páginas, e alguns centavos por pergunta ao Assistente.
 
-## 6. Colocar o site no ar
-
-O site é só um conjunto de arquivos (HTML, CSS e JS), então pode ser hospedado de graça:
-
-- **Netlify**: <https://app.netlify.com/drop> → arraste a pasta do projeto.
-- **Vercel** ou **GitHub Pages** também funcionam.
-
-Depois, atualize a **Site URL** do passo 4 com o endereço final.
-
-## Testar no computador
-
-Na pasta do projeto, rode:
-
-```powershell
-py -m http.server 5173
-```
-
-e abra <http://localhost:5173>.
-
-## 7. Boleto automático com o Asaas
-
-Com o Asaas conectado, o construtor gera boletos registrados direto pelo ObraClara: o cliente vê na hora
-(código para copiar + PDF) e, quando paga, o Asaas avisa o site e o pagamento entra sozinho no registro.
-
-Cada construtor conecta **a própria conta Asaas** (o dinheiro cai na conta dele). A chave de API fica guardada
-só no servidor do Supabase: ela não aparece no site, não vai para o navegador e o cliente nunca a vê.
-
-**7.1 Atualize o banco** — rode de novo o `supabase/schema.sql` no SQL Editor (pode rodar quantas vezes quiser).
-
-**7.2 Publique as duas funções do servidor** (precisa do [Node.js](https://nodejs.org) instalado). Na pasta do projeto:
+**5.2 Publique a função** (precisa do [Node.js](https://nodejs.org) instalado). Na pasta do projeto:
 
 ```powershell
 npx supabase login
@@ -118,27 +86,43 @@ npx supabase link --project-ref SEU-PROJETO
 ```
 
 ```powershell
-npx supabase functions deploy asaas
+npx supabase secrets set ANTHROPIC_API_KEY=COLE-A-CHAVE-AQUI
 ```
 
 ```powershell
-npx supabase functions deploy asaas-webhook --no-verify-jwt
+npx supabase functions deploy ia
 ```
 
 `SEU-PROJETO` é o código que aparece no endereço do seu projeto (`https://SEU-PROJETO.supabase.co`).
-O `--no-verify-jwt` é obrigatório na segunda: é por ela que o Asaas avisa os pagamentos (ela é protegida
-por um token secreto de cada construtor). Se o comando pedir, rode antes `npx supabase init`.
+Se o comando pedir, rode antes `npx supabase init`.
 
-**7.3 Teste primeiro no ambiente de teste (sandbox)**
+**5.3 Teste**:
+- **09 Assistente**: pergunte, por exemplo, `O que é ART?` ou `Qual cotação é melhor?`.
+- **01 Planejamento → Enviar projeto (PDF) → Ler medidas com a IA**: confira os cômodos e clique em **Salvar medidas**.
+- **05 Compras e cotações → Cotações → + Cotação**: envie o PDF da proposta e clique em **Ler o PDF com a IA**.
 
-1. Crie uma conta de teste em <https://sandbox.asaas.com> → Integrações → Chaves de API → gere uma chave.
-2. No ObraClara, entre como construtor → **Meus dados e PIX** → **Boleto automático (Asaas)** →
-   escolha "Teste (sandbox)", cole a chave e clique em **Conectar**. O aviso automático de pagamento é criado sozinho.
-3. Vá em **Boletos → + Novo boleto**, escolha a obra, informe valor, vencimento e CPF/CNPJ do cliente → **Gerar boleto pelo Asaas**.
-4. No painel do sandbox do Asaas, abra a cobrança e use **"Confirmar pagamento"**: em segundos o boleto fica
-   "Pago" no ObraClara e o valor entra nos pagamentos do cliente.
+> Se existir no Supabase a função antiga `ia-ler`, ela foi substituída pela `ia`: apague em **Edge Functions**.
 
-**7.4 Usar de verdade** — gere uma chave na conta Asaas de produção, clique em **Desconectar** e conecte de novo
-escolhendo "Produção". Confira as tarifas por boleto no seu plano do Asaas.
+> Se já existirem as funções antigas `asaas` e `asaas-webhook` no Supabase, elas não são mais usadas:
+> apague em **Edge Functions** (e o segredo do Asaas, se houver).
 
-> Nunca coloque a chave do Asaas no `config.js` nem em nenhum arquivo do site.
+## 6. Colocar o site no ar
+
+O site é só um conjunto de arquivos (HTML, CSS e JS) e continua no GitHub Pages. Envie os arquivos
+atualizados (sem a pasta `_apresentacao`) e confira a **Site URL** do passo 4.
+
+Arquivos que **saíram** e podem ser apagados do repositório: `cliente.js`, `fiscal.js`, `orcamentos.js` e as pastas
+`supabase/functions/ia-ler`, `supabase/functions/asaas`, `supabase/functions/asaas-webhook`, `supabase/functions/_shared`.
+Arquivos **novos**: `modulos.js`, `forms.js` e `supabase/functions/ia`.
+
+Fotos e vídeos do Diário: vídeos de até 50 MB (o limite de arquivo do plano grátis do Supabase é 50 MB).
+
+## Testar no computador
+
+Na pasta do projeto, rode:
+
+```powershell
+py -m http.server 5173
+```
+
+e abra <http://localhost:5173>.

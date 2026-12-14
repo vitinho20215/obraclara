@@ -1,330 +1,282 @@
-﻿/* ===== Componentes ===== */
-const barra = (p, cls = '') => `<div class="bar ${cls}"><span style="width:${Math.min(100, Math.max(0, p))}%"></span></div>`;
+/* =====================================================================
+   Estrutura das telas: menu dos módulos, componentes e janelas de formulário
+   ===================================================================== */
+
+const MODULOS = [
+  ['planejamento', '01', '📐', 'Planejamento', 'Terreno, padrão, projeto e recursos'],
+  ['orcamento', '02', '🧮', 'Orçamento', 'Quanto a obra deve custar'],
+  ['financeiro', '03', '💰', 'Financeiro', 'Contas, despesas e saldo'],
+  ['cronograma', '04', '📅', 'Cronograma', 'Etapas, datas e andamento'],
+  ['compras', '05', '🛒', 'Compras e cotações', 'Materiais, fornecedores e entregas'],
+  ['contratos', '06', '👷', 'Contratos e profissionais', 'Quem você contratou e quanto pagou'],
+  ['diario', '07', '📷', 'Diário da obra', 'Fotos, visitas e ocorrências'],
+  ['documentos', '08', '📁', 'Documentação', 'Projetos, alvarás e regularização'],
+  ['assistente', '09', '✦', 'Assistente', 'Tire dúvidas com a IA'],
+];
+const modInfo = k => MODULOS.find(m => m[0] === k);
+
+/* ---------- Componentes ---------- */
+const barra = (p, cls = '') => `<div class="barra ${cls}" role="img" aria-label="${pctf(p)}"><span style="width:${Math.min(100, Math.max(0, p))}%"></span></div>`;
 const kpi = (rot, val, sub = '', cls = '') => `<div class="kpi ${cls}"><div class="kpi-l">${rot}</div><div class="kpi-v">${val}</div>${sub ? `<div class="kpi-s">${sub}</div>` : ''}</div>`;
-const opts = (arr, sel) => arr.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
-const nomeEtapa = (o, id) => (o.etapas.find(e => e.id === id) || {}).nome || '—';
-const vazio = t => `<p class="vazio">${t}</p>`;
+const tag = (txt, cls = '') => `<span class="tag ${cls}">${txt}</span>`;
+const opts = (arr, sel) => arr.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${String(v) === String(sel ?? '') ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
+const nomeEtapa = (o, id) => (o.etapas.find(e => e.id === id) || {}).nome || '';
+const nomeContratado = (o, id) => (o.contratados.find(c => c.id === id) || {}).nome || '';
+const vazio = (ic, txt, botao = '') => `<div class="vazio"><span class="ic" aria-hidden="true">${ic}</span><p>${txt}</p>${botao}</div>`;
+const btnNovo = (form, rot, o, extra = '') => `<button class="btn prim" data-act="form" data-form="${form}" data-obra="${o.id}" ${extra}>+ ${rot}</button>`;
+const btnEditar = (form, o, id, rot = 'Editar') => `<button class="icone" data-act="form" data-form="${form}" data-obra="${o.id}" data-id="${id}" aria-label="${rot}" title="${rot}">✏️</button>`;
+const btnX = (o, lista, id, rot = 'Excluir') => `<button class="icone perigo" data-act="remover" data-lista="${lista}" data-obra="${o.id}" data-id="${id}" aria-label="${rot}" title="${rot}">🗑️</button>`;
+const linkArq = (p, rot = 'Ver arquivo') => p && urlArquivo(p) ? `<button type="button" class="link" data-act="abrir-arq" data-p="${esc(p)}">📎 ${esc(rot)}</button>` : '';
+const icAlerta = { alto: '⛔', medio: '⚠️', info: 'ℹ️', ok: '✅' };
+const alertasHtml = (o, lista) => lista.length ? `<div class="alertas">${lista.map(x => `<a class="alerta ${x.nivel}" href="#/obra/${o.id}/${x.mod}"><span class="ic" aria-hidden="true">${icAlerta[x.nivel]}</span><span><strong>${esc(x.titulo)}</strong><span class="t">${esc(x.texto)}</span></span></a>`).join('')}</div>`
+  : `<div class="alertas"><div class="alerta ok"><span class="ic" aria-hidden="true">✅</span><span><strong>Tudo em dia</strong><span class="t">Nenhum ponto de atenção agora.</span></span></div></div>`;
 
-function graficoProgresso(o, a) {
-  const W = 640, H = 230, P = { l: 38, r: 16, t: 14, b: 28 };
-  const ini = o.inicio, fim = [o.prazo, a.dataPrevista, hoje()].filter(Boolean).sort().pop();
-  const tot = Math.max(1, dias(ini, fim));
-  const X = d => P.l + (dias(ini, d) / tot) * (W - P.l - P.r);
-  const Y = p => P.t + (1 - p / 100) * (H - P.t - P.b);
-  const real = a.hist.map(h => `${X(h.data).toFixed(1)},${Y(h.pct).toFixed(1)}`).join(' ');
-  const ult = a.hist[a.hist.length - 1];
-  let svg = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Evolução do andamento da obra">`;
-  [0, 25, 50, 75, 100].forEach(p => { svg += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(p)}" y2="${Y(p)}" class="grid"/><text x="${P.l - 6}" y="${Y(p) + 4}" class="axis" text-anchor="end">${p}%</text>`; });
-  svg += `<text x="${P.l}" y="${H - 8}" class="axis">${fdata(ini)}</text><text x="${W - P.r}" y="${H - 8}" class="axis" text-anchor="end">${fdata(fim)}</text>`;
-  if (o.prazo) svg += `<line x1="${X(o.prazo)}" x2="${X(o.prazo)}" y1="${P.t}" y2="${H - P.b}" class="prazo"/><text x="${X(o.prazo) - 4}" y="${P.t + 10}" class="axis" text-anchor="end">Prazo</text>`;
-  if (a.dataPrevista && ult && a.pct < 100) svg += `<line x1="${X(ult.data)}" y1="${Y(ult.pct)}" x2="${X(a.dataPrevista)}" y2="${Y(100)}" class="proj"/><circle cx="${X(a.dataPrevista)}" cy="${Y(100)}" r="4" class="proj-dot"/><text x="${X(a.dataPrevista) - 6}" y="${Y(100) + 16}" class="axis proj-lbl" text-anchor="end">Previsão IA</text>`;
-  svg += `<polyline points="${real}" class="real"/>`;
-  if (ult) svg += `<circle cx="${X(ult.data)}" cy="${Y(ult.pct)}" r="4.5" class="real-dot"/>`;
-  svg += '</svg>';
-  return svg + `<div class="legenda"><span><i class="lg-real"></i>Andamento real</span><span><i class="lg-proj"></i>Projeção da IA</span><span><i class="lg-prazo"></i>Prazo contratual</span></div>`;
+function cab(mod, desc, acoes = '') {
+  const m = modInfo(mod);
+  return `<div class="cab"><div><h1 tabindex="-1" id="titulo">${m ? m[3] : desc}</h1>${m && desc ? `<p>${desc}</p>` : ''}</div>${acoes ? `<div class="acoes">${acoes}</div>` : ''}</div>`;
+}
+function subnav(o, mod, itens, atual) {
+  return `<nav class="subnav" aria-label="Seções">${itens.map(([k, l]) => `<a href="#/obra/${o.id}/${mod}/${k}" ${k === atual ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 }
 
-function barrasCategoria(a) {
-  const it = Object.entries(a.porCategoria).sort((x, y) => y[1] - x[1]);
-  if (!it.length) return vazio('Nenhum gasto lançado.');
-  const max = it[0][1];
-  return `<div class="hbars">${it.map(([k, v]) => `<div class="hb"><span class="hb-l">${esc(k)}</span><div class="hb-t"><span style="width:${v / max * 100}%"></span></div><span class="hb-v">${brl(v)} <small>${pctf(v / a.gasto * 100)}</small></span></div>`).join('')}</div>`;
+/* ---------- Acessibilidade: tamanho da letra e contraste ---------- */
+const PREF = 'obraclara:acess';
+const prefs = () => { try { return JSON.parse(localStorage.getItem(PREF) || '{}'); } catch { return {}; } };
+function aplicarAcess() {
+  const p = prefs();
+  document.documentElement.dataset.fonte = p.fonte || '';
+  document.documentElement.dataset.contraste = p.contraste || '';
+}
+function mudarAcess(campo) {
+  const p = prefs();
+  if (campo === 'fonte') p.fonte = { '': 'g', g: 'gg', gg: '' }[p.fonte || ''];
+  if (campo === 'contraste') p.contraste = p.contraste ? '' : 'alto';
+  localStorage.setItem(PREF, JSON.stringify(p));
+  aplicarAcess(); renderTopo();
+  toast(campo === 'fonte' ? { '': 'Letra normal', g: 'Letra grande', gg: 'Letra muito grande' }[p.fonte] : p.contraste ? 'Alto contraste ligado' : 'Alto contraste desligado');
+}
+aplicarAcess();
+
+/* ---------- Topo e menu lateral ---------- */
+function renderTopo() {
+  const u = store.usuario, p = prefs();
+  document.getElementById('session').innerHTML = `
+    <div class="acess" role="group" aria-label="Acessibilidade">
+      <button class="btn sec sm" data-act="acess" data-campo="fonte" aria-label="Aumentar a letra" title="Aumentar a letra">A+</button>
+      <button class="btn sec sm" data-act="acess" data-campo="contraste" aria-pressed="${!!p.contraste}" aria-label="Alto contraste" title="Alto contraste">◐</button>
+    </div>
+    ${u ? `<span class="quem">${esc(u.nome || u.email)}</span><button class="btn sec sm" data-act="sair">Sair</button>` : store.modo === 'local' ? tag('demonstração') : ''}`;
+  document.querySelector('.btn-menu').hidden = !(u && location.hash.startsWith('#/obra/'));
 }
 
-function painelAlertas(a) {
-  return `<div class="alertas">${a.alertas.map(x => `<div class="alerta ${x.nivel}"><strong>${esc(x.titulo)}</strong><p>${esc(x.texto)}</p></div>`).join('')}</div>`;
+function telaObra(o, mod, corpo) {
+  const pend = { financeiro: o.contas.filter(c => c.status === 'aberto' && c.vencimento && c.vencimento <= addDias(hoje(), 7)).length, diario: ocorrenciasAbertas(o).length };
+  const item = (k, n, ic, nome) => `<li><a href="#/obra/${o.id}/${k}" ${k === mod ? 'aria-current="page"' : ''}><span class="ic" aria-hidden="true">${ic}</span>${nome}${pend[k] ? `<span class="badge" aria-label="${pend[k]} pendente(s)">${pend[k]}</span>` : ''}</a></li>`;
+  $app.className = '';
+  $app.innerHTML = `<div class="layout">
+    <nav class="lateral" id="menu" aria-label="Módulos da obra">
+      <div class="obra-nome">${esc(o.nome)}<small>${pctf(progressoGeral(o))} concluído</small></div>
+      <ul class="menu">
+        ${item('inicio', '', '🏠', 'Início')}
+        ${MODULOS.map(([k, n, ic, nome]) => item(k, n, ic, nome)).join('')}
+        <li><hr></li>
+        <li><a href="#/obras"><span class="ic" aria-hidden="true">🏘️</span>Minhas obras</a></li>
+      </ul>
+    </nav>
+    <div class="conteudo">${corpo}</div>
+  </div>`;
 }
 
-function tabelaMateriais(a) {
-  const st = { excesso: ['Acima do necessário', 'bad'], ok: ['Dentro do esperado', 'ok'], parcial: ['Compra parcial', 'warn'], 'sem-compra': ['Ainda não comprado', 'muted'], 'sem-medida': ['Sem medida no projeto', 'muted'] };
-  return `<table class="tbl"><thead><tr><th>Material</th><th class="r">Necessário (projeto)</th><th class="r">Comprado</th><th>Situação</th></tr></thead><tbody>
-  ${a.mats.map(m => `<tr><td>${m.nome}</td><td class="r">${num(m.necessario)} ${m.un}</td><td class="r">${m.comprado ? num(m.comprado) + ' ' + m.un : '—'}</td><td><span class="tag ${st[m.status][1]}">${st[m.status][0]}</span>${m.status === 'excesso' ? ` <small>≈ ${brl(m.valorExcedente)} a mais</small>` : ''}</td></tr>`).join('')}
-  </tbody></table><p class="nota">Cálculo com base nas medidas dos ambientes: piso e revestimento +10% de perda; tinta com 2 demãos (~10 m²/L por demão); argamassa ~5 kg/m²; rejunte ~0,3 kg/m².</p>`;
-}
-
-function tabelaAmbientes(o, editavel) {
-  if (!o.ambientes.length) return vazio('Nenhum ambiente cadastrado no projeto.');
-  const m = medidas(o);
-  return `<div class="scroll"><table class="tbl"><thead><tr><th>Ambiente</th><th class="r">Dimensões</th><th class="r">Piso</th><th class="r">Paredes</th><th class="r">Revest.</th><th>Acabamentos</th>${editavel ? '<th></th>' : ''}</tr></thead><tbody>
-  ${o.ambientes.map(a => {
-    const area = a.comp * a.larg, par = Math.max(0, 2 * (a.comp + a.larg) * a.pe - (a.aberturas || 0));
-    return `<tr><td>${esc(a.nome)}</td><td class="r">${num(a.comp, 2)} × ${num(a.larg, 2)} × ${num(a.pe, 2)} m</td><td class="r">${num(area, 2)} m²</td><td class="r">${num(par, 2)} m²</td><td class="r">${num(a.revest, 2)} m²</td><td><small>Piso: ${esc(a.acabPiso || '—')}<br>Parede: ${esc(a.acabParede || '—')}</small></td>${editavel ? `<td><button class="x" data-act="remover" data-lista="ambientes" data-obra="${o.id}" data-id="${a.id}" title="Remover">✕</button></td>` : ''}</tr>`;
-  }).join('')}
-  </tbody><tfoot><tr><td>Total</td><td></td><td class="r">${num(m.piso, 2)} m²</td><td class="r">${num(m.parede, 2)} m²</td><td class="r">${num(m.rev, 2)} m²</td><td colspan="${editavel ? 2 : 1}"></td></tr></tfoot></table></div>`;
-}
-
-function listaPagamentos(o, editavel) {
-  const ps = [...o.pagamentos].sort((a, b) => b.data.localeCompare(a.data));
-  if (!ps.length) return vazio('Nenhum pagamento registrado.');
-  return `<table class="tbl"><thead><tr><th>Data</th><th>Descrição</th><th>Forma</th><th class="r">Valor</th>${editavel ? '<th></th>' : ''}</tr></thead><tbody>
-  ${ps.map(p => `<tr><td>${fdata(p.data)}</td><td>${esc(p.descricao)}</td><td>${esc(p.forma)}</td><td class="r">${brl(p.valor)}</td>${editavel ? `<td><button class="x" data-act="remover" data-lista="pagamentos" data-obra="${o.id}" data-id="${p.id}">✕</button></td>` : ''}</tr>`).join('')}
-  </tbody><tfoot><tr><td colspan="3">Total pago</td><td class="r">${brl(sum(ps, p => p.valor))}</td>${editavel ? '<td></td>' : ''}</tr></tfoot></table>`;
-}
-
-function listaGastos(o, editavel, filtro = {}) {
-  let gs = [...o.gastos].sort((a, b) => b.data.localeCompare(a.data));
-  if (filtro.cat) gs = gs.filter(g => g.categoria === filtro.cat);
-  if (filtro.etapa) gs = gs.filter(g => g.etapaId === filtro.etapa);
-  if (filtro.q) gs = gs.filter(g => g.descricao.toLowerCase().includes(filtro.q.toLowerCase()));
-  if (!gs.length) return vazio('Nenhum gasto encontrado.');
-  return `<div class="scroll"><table class="tbl"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Etapa</th><th class="r">Qtd.</th><th class="r">Valor</th>${editavel ? '<th></th>' : ''}</tr></thead><tbody>
-  ${gs.map(g => `<tr><td>${fdata(g.data)}</td><td>${esc(g.descricao)}</td><td><span class="tag muted">${esc(g.categoria)}</span></td><td>${esc(nomeEtapa(o, g.etapaId))}</td><td class="r">${g.quantidade ? num(g.quantidade) + ' ' + (MATERIAIS[g.material] || {}).un : ''}</td><td class="r">${brl(g.valor)}</td>${editavel ? `<td><button class="x" data-act="remover" data-lista="gastos" data-obra="${o.id}" data-id="${g.id}">✕</button></td>` : ''}</tr>`).join('')}
-  </tbody><tfoot><tr><td colspan="5">Total (${gs.length} lançamentos)</td><td class="r">${brl(sum(gs, g => g.valor))}</td>${editavel ? '<td></td>' : ''}</tr></tfoot></table></div>`;
-}
-
-function listaDiario(o, editavel) {
-  if (!o.diario.length) return vazio('Nenhuma anotação no diário de obra.');
-  return `<ul class="diario">${[...o.diario].sort((a, b) => b.data.localeCompare(a.data)).map(d => `<li><time>${fdata(d.data)}</time><p>${esc(d.texto)}</p>
-    ${miniaturas(d.fotos, d.id)}
-    ${editavel ? `<button class="x" data-act="remover" data-lista="diario" data-obra="${o.id}" data-id="${d.id}" title="Remover anotação e fotos">✕</button>` : ''}</li>`).join('')}</ul>`;
-}
-
-function listaEtapasLeitura(a) {
-  return `<div class="etapas">${a.etapas.map(e => {
-    const st = e.progresso >= 100 ? ['Concluída', 'ok'] : e.progresso > 0 ? ['Em andamento', 'warn'] : ['Não iniciada', 'muted'];
-    return `<div class="etapa"><div class="etapa-h"><strong>${esc(e.nome)}</strong><span class="tag ${st[1]}">${st[0]}</span></div>
-    ${barra(e.progresso, st[1])}<div class="etapa-f"><span>${pctf(e.progresso)} concluído</span><span>Gasto ${brl(e.gasto)} de ${brl(e.custoPrevisto)} previstos</span></div></div>`;
-  }).join('')}</div>`;
-}
-
-/* ===== Telas ===== */
+/* ---------- Login ---------- */
 function viewLogin() {
   const demo = store.modo === 'local';
-  const aba = (k, l) => `<button type="button" data-act="tela" data-tela="${k}" class="${telaLogin === k ? 'on' : ''}">${l}</button>`;
+  const aba = (k, l) => `<button type="button" data-act="tela" data-tela="${k}" aria-pressed="${telaLogin === k}">${l}</button>`;
   let form;
   if (telaLogin === 'cadastro') form = `
-    <form data-form="cadastro" class="stack">
-      <div class="papeis">
-        <label class="papel"><input type="radio" name="papel" value="cliente" checked><span>🏠 Sou cliente<small>Quero acompanhar minha obra</small></span></label>
-        <label class="papel"><input type="radio" name="papel" value="construtor"><span>👷 Sou construtor<small>Quero gerenciar obras</small></span></label>
-      </div>
-      <label>Nome<input name="nome" required autocomplete="name"></label>
+    <form data-form="cadastro" class="pilha-form">
+      <label>Seu nome<input name="nome" required autocomplete="name"></label>
       <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
-      <label>Senha (mínimo 6 caracteres)<input name="senha" type="password" minlength="6" required autocomplete="new-password"></label>
-      <label class="so-cliente">Código da obra (opcional)<input name="codigo" placeholder="Enviado pelo seu construtor" autocomplete="off"></label>
-      <button class="btn amber">Criar conta</button>
+      <label>Senha <span class="dica-campo">mínimo 6 caracteres</span><input name="senha" type="password" minlength="6" required autocomplete="new-password"></label>
+      <button class="btn prim">Criar conta</button>
     </form>`;
   else if (telaLogin === 'recuperar') form = `
-    <form data-form="recuperar" class="stack">
+    <form data-form="recuperar" class="pilha-form">
       <h2>Recuperar senha</h2>
-      <p class="muted">Informe seu e-mail e enviaremos um link para você criar uma nova senha.</p>
+      <p class="muted">Enviaremos um link para você criar uma nova senha.</p>
       <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
-      <button class="btn amber">Enviar link</button>
-      <button type="button" class="link" data-act="tela" data-tela="entrar">← Voltar para o login</button>
+      <button class="btn prim">Enviar link</button>
+      <button type="button" class="link" data-act="tela" data-tela="entrar">Voltar</button>
     </form>`;
   else form = `
-    <form data-form="entrar" class="stack">
+    <form data-form="entrar" class="pilha-form">
       <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
       <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
-      <button class="btn amber">Entrar</button>
+      <button class="btn prim">Entrar</button>
       ${demo ? '' : '<button type="button" class="link" data-act="tela" data-tela="recuperar">Esqueci minha senha</button>'}
     </form>`;
+  $app.className = 'simples';
   $app.innerHTML = `
   <div class="login">
     <section class="login-hero">
-      <h1>Sua obra, com transparência total.</h1>
-      <p>O construtor registra projeto, gastos e andamento. O cliente acompanha cada real investido, e a IA estima prazo e custo final — e avisa quando algo foge do projeto.</p>
+      <h1 tabindex="-1" id="titulo">Sua obra sob controle, do terreno à chave.</h1>
+      <p>Planeje, acompanhe gastos e prazos e tire dúvidas com um assistente que fala a sua língua.</p>
       <ul class="beneficios">
-        <li>📊 Todos os gastos e pagamentos, com comprovação</li>
-        <li>🏗️ Andamento de cada etapa da obra</li>
-        <li>✦ IA que prevê atraso, custo final e compras em excesso</li>
+        <li>📐 Planejamento e orçamento claros</li>
+        <li>💰 Contas, pagamentos e saldo num lugar só</li>
+        <li>📅 Cronograma com aviso de atraso</li>
+        <li>✦ Assistente que explica termos e confere orçamentos</li>
       </ul>
     </section>
-    <section class="card login-card">
-      ${telaLogin !== 'recuperar' ? `<div class="seg">${aba('entrar', 'Entrar')}${aba('cadastro', 'Criar conta')}</div>` : ''}
+    <section class="card">
+      ${telaLogin !== 'recuperar' ? `<div class="seg" role="group" aria-label="Entrar ou criar conta">${aba('entrar', 'Entrar')}${aba('cadastro', 'Criar conta')}</div>` : ''}
       ${form}
-      ${demo ? `<div class="aviso-modo"><b>Modo demonstração</b> — o banco online (Supabase) ainda não foi configurado, então os dados ficam só neste navegador.
-        <div class="row"><button type="button" class="btn sm ghost" data-act="demo-login" data-email="construtor@demo.com">Entrar como construtor de teste</button>
-        <button type="button" class="btn sm ghost" data-act="demo-login" data-email="cliente@demo.com">Entrar como cliente de teste</button></div></div>` : ''}
+      ${demo ? `<div class="aviso-modo"><b>Modo demonstração</b>: os dados ficam só neste navegador.<br>
+        <button type="button" class="btn sec sm" style="margin-top:.6rem" data-act="demo-login" data-email="dono@demo.com">Entrar com a conta de teste</button></div>` : ''}
     </section>
   </div>`;
 }
 
 function viewNovaSenha() {
+  $app.className = 'simples';
   $app.innerHTML = `
-  <form data-form="nova-senha" class="card stack estreito">
-    <h2>Criar nova senha</h2>
-    <label>Nova senha (mínimo 6 caracteres)<input name="senha" type="password" minlength="6" required autocomplete="new-password"></label>
-    <button class="btn amber">Salvar nova senha</button>
+  <form data-form="nova-senha" class="card pilha-form estreito">
+    <h1 tabindex="-1" id="titulo">Criar nova senha</h1>
+    <label>Nova senha <span class="dica-campo">mínimo 6 caracteres</span><input name="senha" type="password" minlength="6" required autocomplete="new-password"></label>
+    <button class="btn prim">Salvar</button>
   </form>`;
 }
 
-function cardObra(o, href, extra = '') {
-  const r = resumo(o);
-  return `<a class="card obra-card" href="${href}">
-    <div class="obra-card-h"><h3>${esc(o.nome)}</h3>${extra}</div>
-    <p class="muted">${esc(o.cliente)} · ${esc(o.endereco || '')}</p>
-    ${barra(r.pct)}<div class="etapa-f"><span>${pctf(r.pct)} concluído</span><span>Prazo ${fdata(o.prazo)}</span></div>
-    <div class="etapa-f"><span>Gasto ${brl(r.gasto)}</span><span>Previsto ${brl(r.previsto)}</span></div></a>`;
-}
-
+/* ---------- Minhas obras ---------- */
 function viewObras() {
+  $app.className = 'simples';
   $app.innerHTML = `
-  <div class="page-h"><div><h1>Minhas obras</h1><p class="muted">${db.obras.length} obra(s) cadastrada(s)</p></div>
-  <div class="row">
-    ${store.modo === 'local' ? '<button class="btn ghost sm" data-act="reset-demo">Restaurar demonstração</button>' : ''}
-    <button class="btn ghost sm" data-act="exemplo">Criar obra de exemplo</button>
-    <a class="btn amber" href="#/construtor/nova">+ Nova obra</a></div></div>
-  <div class="grid-obras">${db.obras.map(o => cardObra(o, `#/construtor/obra/${o.id}/resumo`,
-    o.clienteConta ? `<span class="tag ok" title="Cliente vinculado">✓ ${esc(o.clienteConta.nome)}</span>` : `<span class="tag muted" title="Código de acesso do cliente">${esc(o.codigo)}</span>`)).join('')
-    || `<div class="card vazio-card"><h2>Nenhuma obra ainda</h2><p class="muted">Cadastre sua primeira obra ou crie uma obra de exemplo para conhecer o sistema.</p></div>`}</div>`;
+  <div class="cab"><div><h1 tabindex="-1" id="titulo">Minhas obras</h1><p>Olá, ${esc((store.usuario.nome || '').split(' ')[0] || 'tudo bem')}!</p></div>
+    <div class="acoes">
+      ${store.modo === 'local' ? '<button class="btn sec" data-act="reset-demo">Restaurar demonstração</button>' : ''}
+      <button class="btn sec" data-act="exemplo">Criar obra de exemplo</button>
+      <button class="btn prim" data-act="form" data-form="obra">+ Nova obra</button></div></div>
+  ${db.obras.length ? `<div class="obras">${db.obras.map(o => {
+    const a = analisarIA(o), at = a.alertas.filter(x => x.nivel === 'alto').length;
+    return `<a class="card obra-card" href="#/obra/${o.id}/inicio">
+      <div style="display:flex;justify-content:space-between;gap:.5rem"><h2 style="margin:0">${esc(o.nome)}</h2>${at ? tag(`⛔ ${at} alerta(s)`, 'bad') : tag('✓ em dia', 'ok')}</div>
+      <span class="muted pequeno">${esc(o.endereco || '')}</span>
+      ${barra(a.pct)}<span class="pequeno">${pctf(a.pct)} concluído · previsão ${fdata(a.dataPrevista)}</span></a>`;
+  }).join('')}</div>`
+    : `<div class="card">${vazio('🏗️', 'Cadastre sua obra para começar. Leva menos de um minuto.', '<button class="btn prim" data-act="form" data-form="obra">+ Nova obra</button>')}</div>`}`;
 }
 
-function viewObrasCliente() {
-  $app.innerHTML = `
-  <div class="page-h"><div><h1>Minhas obras</h1><p class="muted">Olá, ${esc((store.usuario.nome || '').split(' ')[0] || store.usuario.email)}!</p></div></div>
-  ${db.obras.length ? `<div class="grid-obras">${db.obras.map(o => cardObra(o, `#/cliente/${o.id}`)).join('')}</div>`
-    : `<div class="card vazio-card"><h2>Vincule sua obra</h2><p class="muted">Peça ao seu construtor o <b>código de acesso</b> da obra e informe abaixo. Depois disso, você acompanha tudo por aqui.</p></div>`}
-  <form data-form="vincular" class="card">
-    <h3>${db.obras.length ? 'Vincular outra obra' : 'Código de acesso da obra'}</h3>
-    <div class="row"><input name="codigo" required placeholder="Ex.: CASA-7K2M9Q" autocomplete="off"><button class="btn amber">Vincular obra</button></div>
+/* =====================================================================
+   Janelas de formulário (dialog)
+   Cada formulário é descrito em FORMS (modulos.js) com a lista de campos.
+   Tipos de campo: text, tel, moeda, num, data, select, area, arquivo, fotos, check, html
+   ===================================================================== */
+let dlg = null; // { chave, obraId, item, def, extra, volta }
+
+function campoHtml(c, v) {
+  const id = 'f-' + c.n, req = c.req ? 'required' : '', dica = c.dica ? `<span class="dica-campo" id="${id}-d">${c.dica}</span>` : '';
+  const desc = c.dica ? `aria-describedby="${id}-d"` : '', cls = c.cheio || ['area', 'fotos', 'arquivo', 'html'].includes(c.t) ? 'cheio' : '';
+  const val = v ?? c.val ?? '';
+  const lbl = `${c.l}${c.req || c.t === 'check' || c.t === 'html' || (c.t === 'select' && c.vazio === false) ? '' : ' <span class="dica-campo">(opcional)</span>'}`;
+  switch (c.t) {
+    case 'html': return `<div class="cheio">${c.html}</div>`;
+    case 'select': return `<label class="${cls}" for="${id}">${lbl}${dica}<select id="${id}" name="${c.n}" ${req} ${desc}>${c.vazio !== false ? `<option value="">${c.vazio || 'Selecione'}</option>` : ''}${opts(c.opts, val)}</select></label>`;
+    case 'area': return `<label class="${cls}" for="${id}">${lbl}${dica}<textarea id="${id}" name="${c.n}" ${req} ${desc} placeholder="${esc(c.ph || '')}">${esc(val)}</textarea></label>`;
+    case 'check': return `<label class="chk ${c.cheio ? 'cheio' : ''}"><input type="checkbox" name="${c.n}" ${val ? 'checked' : ''}> ${c.l}</label>`;
+    case 'arquivo': return `<label class="cheio" for="${id}">${lbl}${dica}<input id="${id}" type="file" name="arquivo" accept="${c.accept || 'application/pdf,image/*'}" ${desc}>${v ? '<span class="dica-campo">Já tem arquivo. Escolha outro só se quiser trocar.</span>' : ''}</label>`;
+    case 'fotos': return `<div class="cheio"><span class="rotulo">${c.l}${c.obrig ? '' : ' <span class="dica-campo">(opcional)</span>'}</span>${campoFotos()}</div>`;
+    default: {
+      const tipo = { moeda: 'number', num: 'number', data: 'date', tel: 'tel' }[c.t] || 'text';
+      const extra = c.t === 'moeda' ? 'step="0.01" min="0" inputmode="decimal"' : c.t === 'num' ? `step="${c.step || 'any'}" min="${c.min ?? 0}" inputmode="decimal"` : '';
+      return `<label class="${cls}" for="${id}">${lbl}${dica}<input id="${id}" type="${tipo}" name="${c.n}" value="${esc(val)}" ${req} ${extra} ${desc} placeholder="${esc(c.ph || '')}" ${c.attrs || ''}></label>`;
+    }
+  }
+}
+
+function abrirForm(chave, obraId, itemId, extra = {}) {
+  const F = FORMS[chave];
+  const o = obraId ? obra(obraId) : null;
+  const item = F.lista && itemId ? (o[F.lista] || []).find(x => x.id === itemId) : null;
+  const def = { ...F, ...F.montar(o, item, extra) };
+  dlg = { chave, obraId, item, def, extra, volta: document.activeElement };
+  fotosEscolhidas = [];
+  const el = document.getElementById('dlg');
+  el.className = def.largo ? 'largo' : '';
+  el.innerHTML = `<form id="dlg-form" ${def.campos.some(c => c.t === 'fotos') ? 'data-fotos' : ''} novalidate>
+    <header><h2 id="dlg-t">${def.titulo}</h2><button type="button" class="icone" data-act="dlg-fechar" aria-label="Fechar">✕</button></header>
+    <div class="corpo">${def.intro ? `<p class="muted">${def.intro}</p>` : ''}<div class="campos">${def.campos.map(c => campoHtml(c, item ? (c.v ? c.v(item) : item[c.n]) : c.val)).join('')}</div>
+      <p class="erro-campo" id="dlg-erro" role="alert"></p></div>
+    <footer>${def.somenteLer ? '<button type="button" class="btn prim" data-act="dlg-fechar">Fechar</button>' : `${item && F.lista && def.excluir !== false ? `<button type="button" class="btn perigo" style="margin-right:auto" data-act="remover" data-lista="${F.lista}" data-obra="${o.id}" data-id="${item.id}">Excluir</button>` : ''}
+      <button type="button" class="btn sec" data-act="dlg-fechar">Cancelar</button><button class="btn prim">${def.botao || 'Salvar'}</button>`}</footer>
   </form>`;
+  el.setAttribute('aria-labelledby', 'dlg-t');
+  el.showModal();
+  const prim = el.querySelector('.corpo input:not([type=file]):not([type=checkbox]), .corpo select, .corpo textarea');
+  if (prim) prim.focus();
+  if (def.aoAbrir) def.aoAbrir(el);
 }
 
-function viewNova() {
-  $app.innerHTML = `
-  <div class="page-h"><div><a href="#/construtor" class="voltar">← Obras</a><h1>Nova obra</h1></div></div>
-  <form data-form="nova-obra" class="card form">
-    <div class="fgrid">
-      <label>Nome da obra<input name="nome" required placeholder="Ex.: Casa Jardim América"></label>
-      <label>Cliente<input name="cliente" required></label>
-      <label class="span2">Endereço<input name="endereco"></label>
-      <label>Construtor / empresa<input name="construtor"></label>
-      <label>Taxa de administração (%)<input name="taxaAdm" type="number" step="0.1" value="10"></label>
-      <label>Início<input name="inicio" type="date" value="${hoje()}" required></label>
-      <label>Prazo de entrega<input name="prazo" type="date" required></label>
-      <label>Orçamento de custo (R$)<input name="orcamento" type="number" step="0.01" required></label>
-      <label class="check"><input type="checkbox" name="padrao" checked> Criar etapas padrão e dividir o orçamento entre elas</label>
-    </div>
-    <div class="row end"><button class="btn amber">Criar obra</button></div>
-  </form>`;
+function fecharForm() {
+  const el = document.getElementById('dlg');
+  if (el.open) el.close();
+  fotosEscolhidas = [];
+  const volta = dlg && dlg.volta;
+  // PDF enviado para a IA ler, mas a cotação não foi salva: apaga
+  if (dlg && dlg.extra && dlg.extra.arquivoIA && !dlg.extra.salvo) store.removerArquivos([dlg.extra.arquivoIA]);
+  dlg = null;
+  if (volta && document.contains(volta)) volta.focus();
 }
 
-const ABAS = [['resumo', 'Resumo'], ['projeto', 'Projeto e medidas'], ['etapas', 'Etapas e andamento'], ['gastos', 'Gastos'], ['pagamentos', 'Pagamentos'], ['diario', 'Diário de obra'], ['boletos', 'Boletos'], ['config', 'Configurações']];
-
-function viewObra(o, aba) {
-  const a = analisarIA(o);
-  let corpo = '';
-  const etapaOpts = o.etapas.map(e => [e.id, e.nome]);
-
-  if (aba === 'resumo') corpo = `
-    <div class="kpis">
-      ${kpi('Andamento', pctf(a.pct), `${o.etapas.filter(e => e.progresso >= 100).length}/${o.etapas.length} etapas concluídas`)}
-      ${kpi('Gasto na obra', brl(a.gasto), `de ${brl(a.previsto)} previstos`)}
-      ${kpi('Recebido do cliente', brl(a.pago), a.saldo >= 0 ? `saldo de ${brl(a.saldo)}` : `a receber ${brl(-a.saldo)}`)}
-      ${kpi('Previsão de término (IA)', fdata(a.dataPrevista), a.atrasoDias > 0 ? `${a.atrasoDias} dias após o prazo` : 'dentro do prazo', a.atrasoDias > 7 ? 'bad' : 'ok')}
-    </div>
-    <div class="cols"><div class="card"><h3>Andamento × prazo</h3>${graficoProgresso(o, a)}</div>
-    <div class="card"><h3>O que o cliente está vendo (alertas da IA)</h3>${painelAlertas(a)}</div></div>`;
-
-  if (aba === 'projeto') corpo = `
-    <div class="card"><h3>Ambientes e medidas</h3>${tabelaAmbientes(o, true)}
-      <form data-form="ambiente" data-obra="${o.id}" class="fgrid sub">
-        <label>Ambiente<input name="nome" required placeholder="Ex.: Sala"></label>
-        <label>Comprimento (m)<input name="comp" type="number" step="0.01" required></label>
-        <label>Largura (m)<input name="larg" type="number" step="0.01" required></label>
-        <label>Pé-direito (m)<input name="pe" type="number" step="0.01" value="2.8" required></label>
-        <label>Portas/janelas (m²)<input name="aberturas" type="number" step="0.01" value="0"></label>
-        <label>Revestimento parede (m²)<input name="revest" type="number" step="0.01" value="0"></label>
-        <label>Acabamento do piso<input name="acabPiso" placeholder="Ex.: Porcelanato 60x60"></label>
-        <label>Acabamento da parede<input name="acabParede" placeholder="Ex.: Pintura acrílica"></label>
-        <div class="row end span-all"><button class="btn">+ Adicionar ambiente</button></div>
-      </form></div>
-    <div class="card"><h3>Materiais necessários pelo projeto</h3>${tabelaMateriais(a)}</div>
-    <div class="card"><h3>Memorial descritivo</h3>
-      <form data-form="memorial" data-obra="${o.id}"><textarea name="memorial" rows="4" placeholder="Descreva o padrão da obra, materiais, especificações...">${esc(o.memorial)}</textarea>
-      <div class="row end"><button class="btn">Salvar memorial</button></div></form></div>`;
-
-  if (aba === 'etapas') corpo = `
-    <div class="card"><h3>Etapas — arraste para atualizar o % de cada uma</h3>
-    <p class="nota">O andamento geral é a média ponderada pelos pesos (soma atual dos pesos: ${num(sum(o.etapas, e => e.peso))}). Cada alteração fica registrada no histórico que a IA usa para medir o ritmo da obra.</p>
-    <div class="scroll"><table class="tbl etapas-ed"><thead><tr><th>Etapa</th><th class="r">Peso</th><th class="r">Custo previsto</th><th class="r">Gasto</th><th>Andamento</th><th></th></tr></thead><tbody>
-    ${o.etapas.map(e => `<tr>
-      <td><input data-chg="etapa" data-obra="${o.id}" data-id="${e.id}" data-campo="nome" type="text" value="${esc(e.nome)}"></td>
-      <td class="r"><input class="n" data-chg="etapa" data-obra="${o.id}" data-id="${e.id}" data-campo="peso" type="number" step="0.1" value="${e.peso}"></td>
-      <td class="r"><input class="n w" data-chg="etapa" data-obra="${o.id}" data-id="${e.id}" data-campo="custoPrevisto" type="number" step="0.01" value="${e.custoPrevisto}"></td>
-      <td class="r">${brl(a.porEtapa[e.id] || 0)}</td>
-      <td class="slider"><input data-chg="etapa" data-obra="${o.id}" data-id="${e.id}" data-campo="progresso" type="range" min="0" max="100" step="5" value="${e.progresso}"><output>${e.progresso}%</output></td>
-      <td><button class="x" data-act="remover" data-lista="etapas" data-obra="${o.id}" data-id="${e.id}">✕</button></td></tr>`).join('')}
-    </tbody><tfoot><tr><td>Geral</td><td class="r">${num(sum(o.etapas, e => e.peso))}</td><td class="r">${brl(a.previsto)}</td><td class="r">${brl(a.gasto)}</td><td><b>${pctf(a.pct)}</b></td><td></td></tr></tfoot></table></div>
-    <form data-form="etapa" data-obra="${o.id}" class="fgrid sub">
-      <label>Nova etapa<input name="nome" required></label>
-      <label>Peso<input name="peso" type="number" step="0.1" value="5"></label>
-      <label>Custo previsto (R$)<input name="custoPrevisto" type="number" step="0.01"></label>
-      <div class="row end"><button class="btn">+ Adicionar etapa</button></div>
-    </form></div>`;
-
-  if (aba === 'gastos') corpo = `
-    <div class="card"><h3>Lançar gasto</h3>
-    <form data-form="gasto" data-obra="${o.id}" class="fgrid">
-      <label>Data<input name="data" type="date" value="${hoje()}" required></label>
-      <label class="span2">Descrição<input name="descricao" required placeholder="Ex.: 50 sacos de cimento"></label>
-      <label>Valor (R$)<input name="valor" type="number" step="0.01" required></label>
-      <label>Categoria<select name="categoria">${opts(CATEGORIAS)}</select></label>
-      <label>Etapa<select name="etapaId">${opts(etapaOpts)}</select></label>
-      <label>Material (conferência da IA)<select name="material"><option value="">— outro —</option>${opts(Object.entries(MATERIAIS).map(([k, m]) => [k, `${m.nome} (${m.un})`]))}</select></label>
-      <label>Quantidade<input name="quantidade" type="number" step="0.01"></label>
-      <div class="row end span-all"><button class="btn amber">Lançar gasto</button></div>
-    </form></div>
-    <div class="card"><h3>Gastos lançados</h3>${listaGastos(o, true)}</div>`;
-
-  if (aba === 'pagamentos') corpo = `
-    <div class="atalho-bol"><span>Quer cobrar por boleto?</span><a class="btn sm amber" href="#/construtor/obra/${o.id}/boletos">+ Novo boleto</a></div>
-    <div class="card"><h3>Registrar pagamento recebido do cliente</h3>
-    <form data-form="pagamento" data-obra="${o.id}" class="fgrid">
-      <label>Data<input name="data" type="date" value="${hoje()}" required></label>
-      <label>Valor (R$)<input name="valor" type="number" step="0.01" required></label>
-      <label>Forma<select name="forma">${opts(FORMAS_PGTO)}</select></label>
-      <label>Descrição<input name="descricao" placeholder="Ex.: Parcela 6"></label>
-      <div class="row end span-all"><button class="btn amber">Registrar pagamento</button></div>
-    </form></div>
-    <div class="card"><h3>Pagamentos</h3>${listaPagamentos(o, true)}</div>`;
-
-  if (aba === 'diario') corpo = `
-    <div class="card"><h3>Nova anotação</h3>
-    <form data-form="diario-fotos" data-obra="${o.id}" class="stack">
-      <div class="fgrid"><label>Data<input name="data" type="date" value="${hoje()}" required></label></div>
-      <textarea name="texto" rows="3" required placeholder="O que foi feito hoje, ocorrências, clima, entregas..."></textarea>
-      <div class="fotos-campo">
-        <label class="btn ghost sm escolher-fotos">📷 Adicionar fotos<input type="file" name="fotos" accept="image/*" multiple hidden></label>
-        <span class="muted pequeno" id="fotos-info">Até 10 fotos por anotação. Elas são reduzidas automaticamente antes do envio.</span>
-      </div>
-      <div class="fotos-previa" id="fotos-previa"></div>
-      <div class="row end"><button class="btn amber">Publicar no diário</button></div>
-    </form></div>
-    <div class="card"><h3>Diário de obra</h3>${listaDiario(o, true)}</div>`;
-
-  if (aba === 'config') corpo = `
-    <form data-form="config" data-obra="${o.id}" class="card form"><h3>Dados da obra</h3>
-    <div class="fgrid">
-      <label>Nome<input name="nome" value="${esc(o.nome)}" required></label>
-      <label>Cliente<input name="cliente" value="${esc(o.cliente)}"></label>
-      <label>CPF / CNPJ do cliente<input name="clienteDoc" value="${esc(o.clienteDoc || '')}" inputmode="numeric" placeholder="Usado nos boletos"></label>
-      <label class="span2">Endereço<input name="endereco" value="${esc(o.endereco)}"></label>
-      <label>Construtor<input name="construtor" value="${esc(o.construtor)}"></label>
-      <label>Código de acesso do cliente<input name="codigo" value="${esc(o.codigo)}"></label>
-      <label>Início<input name="inicio" type="date" value="${o.inicio}"></label>
-      <label>Prazo<input name="prazo" type="date" value="${o.prazo}"></label>
-      <label>Orçamento de custo (R$)<input name="orcamento" type="number" step="0.01" value="${o.orcamento}"></label>
-      <label>Taxa de administração (%)<input name="taxaAdm" type="number" step="0.1" value="${o.taxaAdm}"></label>
-    </div>
-    <div class="row between"><button type="button" class="btn danger" data-act="excluir-obra" data-obra="${o.id}">Excluir obra</button><button class="btn amber">Salvar</button></div>
-    </form>
-    <div class="card"><h3>Acesso do cliente</h3>
-    ${o.clienteConta
-      ? `<p>✓ Cliente vinculado: <b>${esc(o.clienteConta.nome)}</b> ${o.clienteConta.email ? `(${esc(o.clienteConta.email)})` : ''}</p>
-         <button type="button" class="btn danger sm" data-act="desvincular" data-obra="${o.id}">Remover acesso deste cliente</button>`
-      : `<p>Nenhum cliente vinculado ainda. Envie ao cliente o link do site e o código abaixo — ele cria a conta e informa o código.</p>
-         <div class="codigo-box"><code>${esc(o.codigo)}</code><button type="button" class="btn sm" data-act="copiar" data-texto="${esc(o.codigo)}">Copiar código</button></div>`}
-    </div>`;
-
-  if (aba === 'boletos') corpo = abaBoletosConstrutor(o);
-  const pedidos = (o.boletos || []).filter(b => b.status === 'solicitado').length;
-  $app.innerHTML = `
-  <div class="page-h"><div><a href="#/construtor" class="voltar">← Obras</a><h1>${esc(o.nome)}</h1>
-    <p class="muted">${esc(o.cliente)} · ${o.clienteConta ? '<span class="tag ok">cliente vinculado</span>' : `código do cliente: <b>${esc(o.codigo)}</b>`}</p></div>
-    <a class="btn ghost" href="#/cliente/${o.id}">👁 Ver como o cliente vê</a></div>
-  <nav class="tabs">${ABAS.map(([k, l]) => `<a href="#/construtor/obra/${o.id}/${k}" class="${k === aba ? 'on' : ''}">${l}${k === 'boletos' && pedidos ? ` <span class="badge">${pedidos}</span>` : ''}</a>`).join('')}</nav>
-  ${corpo}`;
+function lerDados(form, campos) {
+  const d = {};
+  campos.forEach(c => {
+    if (['arquivo', 'fotos', 'html'].includes(c.t) || !c.n) return;
+    const el = form.elements[c.n];
+    if (!el) return;
+    if (c.t === 'check') d[c.n] = el.checked;
+    else if (c.t === 'moeda' || c.t === 'num') d[c.n] = el.value === '' ? '' : +el.value;
+    else d[c.n] = el.value.trim();
+  });
+  return d;
 }
 
+// Salvar padrão: envia arquivo/fotos, grava o registro e, se der erro, apaga o que já subiu
+async function salvarPadrao(o, dados, item, form, def, F) {
+  const lista = F.lista, pasta = def.pasta || lista, enviados = [];
+  const campos = { ...dados };
+  if (def.campos.some(c => c.t === 'arquivo')) {
+    const arq = await enviarArquivoDoForm(form, o.id, pasta);
+    if (arq) { campos.arquivo = arq; enviados.push(arq); }
+  }
+  if (def.campos.some(c => c.t === 'fotos') && fotosEscolhidas.length) {
+    const fs = await enviarFotos(o.id, pasta);
+    enviados.push(...fs);
+    campos.fotos = [...((item && item.fotos) || []), ...fs];
+  }
+  try {
+    if (!item) return await store.inserir(o.id, lista, { ...(def.padrao || {}), ...campos });
+    await store.alterar(o.id, lista, item.id, campos);
+  } catch (err) { if (enviados.length) await store.removerArquivos(enviados); throw err; }
+  if (campos.arquivo && item.arquivo) await store.removerArquivos([item.arquivo]);
+  return item.id;
+}
+
+async function enviarForm(form) {
+  if (!dlg) return;
+  const { def, item } = dlg, F = FORMS[dlg.chave];
+  const erro = document.getElementById('dlg-erro');
+  // validação clara, em texto (o balão do navegador nem sempre é lido pelos leitores de tela)
+  const falta = def.campos.find(c => c.req && form.elements[c.n] && !String(form.elements[c.n].value).trim());
+  if (falta) { erro.textContent = `Preencha: ${falta.l}.`; form.elements[falta.n].focus(); return; }
+  let dados = lerDados(form, def.campos);
+  if (def.validar) { const m = def.validar(dados, form, item); if (m) { erro.textContent = m; return; } }
+  if (def.transformar) dados = def.transformar(dados, item) || dados;
+  const o = dlg.obraId ? obra(dlg.obraId) : null, extra = dlg.extra;
+  let id;
+  const ok = await acao(async () => {
+    id = def.salvar ? await def.salvar(o, dados, item, form, extra) : await salvarPadrao(o, dados, item, form, def, F);
+    if (def.depois) await def.depois(o, dados, item, id, extra);
+    fecharForm();
+  }, def.msg || (item || !F.lista ? 'Alterações salvas' : 'Adicionado'));
+  const destino = ok && def.irPara && def.irPara(id, o);
+  if (destino) go(destino);
+}
